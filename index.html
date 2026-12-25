@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeepGlow — 水下照片與影片色彩還原工具</title>
+  <style>
+    /* =====================================================================
+       DeepGlow 深海玻璃擬態主題樣式 (無外部依賴，保證離線/預覽皆秒開)
+       ===================================================================== */
+    :root {
+      --bg-deep: #030b14;
+      --bg-mid: #071929;
+      --bg-surface: rgba(10, 31, 51, 0.72);
+      --bg-surface-strong: rgba(8, 24, 41, 0.92);
+      --border-glow: rgba(56, 189, 248, 0.22);
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --text-main: #e6f4fa;
+      --text-muted: #94b3c8;
+      --accent-sky: #38bdf8;
+      --accent-blue: #0284c7;
+      --accent-emerald: #10b981;
+      --accent-rose: #f43f5e;
+      --accent-orange: #f97316;
+      --accent-yellow: #eab308;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: radial-gradient(circle at 15% 0%, #0e3352 0%, #071929 42%, #030b14 100%);
+      color: var(--text-main);
+      min-height: 100vh;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    /* 頂部導覽列 */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(5, 19, 33, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-glow);
+      padding: 14px 24px;
+    }
+
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0ea5e9, #0369a1);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 20px rgba(14, 165, 233, 0.4);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: #ffffff;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .btn-demo-header {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.25), rgba(2, 132, 199, 0.35));
+      color: #e0f2fe;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-demo-header:hover {
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.4);
+      transform: translateY(-1px);
+    }
+
+    /* 主版面：左側控制面板 + 右側預覽區 */
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      main {
+        grid-template-columns: 1fr;
+        padding: 16px;
+      }
+    }
+
+    .glass-card {
+      background: var(--bg-surface);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-glow);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+      padding: 20px;
+    }
+
+    /* 控制面板區塊 */
+    .control-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .section-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #bae6fd;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 10px;
+      letter-spacing: 0.4px;
+    }
+
+    /* 上傳區塊 */
+    .upload-zone {
+      border: 2px dashed rgba(56, 189, 248, 0.38);
+      border-radius: var(--radius-md);
+      background: rgba(6, 23, 39, 0.55);
+      padding: 18px 14px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .upload-zone:hover,
+    .upload-zone.drag-over {
+      border-color: var(--accent-sky);
+      background: rgba(14, 116, 144, 0.22);
+    }
+
+    .upload-zone p {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: #e0f2fe;
+      margin-top: 6px;
+    }
+
+    .upload-zone span {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    /* 深度精準控制盒 */
+    .depth-box {
+      background: rgba(4, 16, 29, 0.68);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .depth-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .depth-label {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .depth-stepper {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(2, 10, 18, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 4px;
+    }
+
+    .step-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      border: none;
+      background: rgba(30, 58, 86, 0.85);
+      color: #e0f2fe;
+      font-size: 1.15rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    .step-btn:hover {
+      background: var(--accent-blue);
+      color: #fff;
+    }
+
+    .step-btn:active {
+      transform: scale(0.92);
+    }
+
+    .depth-input-wrap {
+      display: flex;
+      align-items: center;
+      padding: 0 4px;
+    }
+
+    #depthNumberInput {
+      width: 48px;
+      background: transparent;
+      border: none;
+      color: #38bdf8;
+      font-size: 1.15rem;
+      font-weight: 800;
+      text-align: center;
+      outline: none;
+      font-variant-numeric: tabular-nums;
+      -moz-appearance: textfield;
+    }
+
+    #depthNumberInput::-webkit-outer-spin-button,
+    #depthNumberInput::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .depth-unit {
+      font-size: 0.8rem;
+      color: #7dd3fc;
+      font-weight: 600;
+    }
+
+    /* 滑桿共用樣式 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(30, 65, 96, 0.85);
+      outline: none;
+      cursor: pointer;
+    }
+
+    #depthSlider {
+      background: linear-gradient(90deg, #38bdf8 0%, #0284c7 35%, #075985 70%, #0b223d 100%);
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #7dd3fc, #0284c7);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #7dd3fc, #0284c7);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+    }
+
+    .scale-marks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-top: -6px;
+    }
+
+    /* 快速預設按鈕 */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+
+    .preset-btn {
+      padding: 7px 2px;
+      border-radius: 9px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 38, 60, 0.75);
+      color: #cbd5e1;
+      font-size: 0.74rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+      line-height: 1.25;
+    }
+
+    .preset-btn small {
+      display: block;
+      font-size: 0.64rem;
+      font-weight: 400;
+      opacity: 0.8;
+    }
+
+    .preset-btn:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+      background: rgba(14, 116, 144, 0.3);
+      color: #fff;
+    }
+
+    .preset-btn.active {
+      border-color: var(--accent-sky);
+      background: rgba(2, 132, 199, 0.45);
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+    }
+
+    /* 水域類型切換 */
+    .water-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .water-btn {
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(12, 31, 50, 0.65);
+      color: #cbd5e1;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+
+    .water-btn strong {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.86rem;
+      color: #ffffff;
+    }
+
+    .water-btn small {
+      display: block;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .water-btn.active-blue {
+      border-color: var(--accent-sky);
+      background: rgba(2, 132, 199, 0.26);
+    }
+
+    .water-btn.active-green {
+      border-color: var(--accent-emerald);
+      background: rgba(16, 185, 129, 0.24);
+    }
+
+    /* 光學衰減診斷卡片 */
+    .diag-card {
+      background: rgba(3, 14, 26, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .diag-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #bae6fd;
+    }
+
+    .diag-badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .loss-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.74rem;
+    }
+
+    .loss-labels {
+      display: flex;
+      justify-content: space-between;
+      color: #cbd5e1;
+    }
+
+    .loss-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.9);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.22s ease;
+    }
+
+    .diag-note {
+      font-size: 0.73rem;
+      color: #bae6fd;
+      background: rgba(8, 47, 73, 0.55);
+      border-radius: 9px;
+      padding: 8px 10px;
+      line-height: 1.45;
+      border: 1px solid rgba(56, 189, 248, 0.14);
+    }
+
+    /* 微調滑桿 */
+    .tune-group {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: #e2e8f0;
+    }
+
+    .slider-header span:last-child {
+      color: #7dd3fc;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 按鈕列 */
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1.6fr;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .btn-secondary {
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 35, 55, 0.85);
+      color: #e2e8f0;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(30, 58, 86, 0.95);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .btn-primary {
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      color: #ffffff;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(2, 132, 199, 0.38);
+      transition: all 0.18s;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* 右側預覽區 */
+    .preview-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .preview-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .file-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .mode-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .view-tabs {
+      display: inline-flex;
+      background: rgba(4, 16, 29, 0.85);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .view-btn {
+      padding: 6px 14px;
+      border-radius: 9px;
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s;
+    }
+
+    .view-btn:hover {
+      color: #ffffff;
+    }
+
+    .view-btn.active {
+      background: var(--accent-blue);
+      color: #ffffff;
+      box-shadow: 0 2px 10px rgba(2, 132, 199, 0.45);
+    }
+
+    /* 畫布容器與分割滑桿 */
+    .canvas-stage {
+      position: relative;
+      width: 100%;
+      min-height: 360px;
+      max-height: 70vh;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background-color: #020810;
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,0.03) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.03) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.03) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #displayCanvas {
+      max-width: 100%;
+      max-height: 70vh;
+      width: auto;
+      height: auto;
+      display: block;
+    }
+
+    .stage-label {
+      position: absolute;
+      top: 12px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      pointer-events: none;
+      backdrop-filter: blur(8px);
+    }
+
+    #labelOriginal {
+      left: 12px;
+      background: rgba(2, 10, 18, 0.76);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    #labelRestored {
+      right: 12px;
+      background: rgba(3, 105, 161, 0.78);
+      color: #e0f2fe;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+
+    #splitLine {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #7dd3fc;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.95);
+      pointer-events: none;
+      left: 50%;
+    }
+
+    .split-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(5, 22, 38, 0.92);
+      border: 2px solid #7dd3fc;
+      color: #e0f2fe;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+
+    /* 影片控制列 */
+    .video-bar {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: rgba(4, 16, 29, 0.8);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .video-bar.show {
+      display: flex;
+    }
+
+    .video-play-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent-blue);
+      color: #fff;
+      font-size: 0.95rem;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .video-time {
+      font-size: 0.76rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #bae6fd;
+      min-width: 38px;
+      text-align: center;
+    }
+
+    .footer-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    /* Toast 提示 */
+    #toastBox {
+      position: fixed;
+      top: 76px;
+      right: 20px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast-item {
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: rgba(6, 30, 50, 0.94);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .toast-item.success {
+      background: rgba(6, 48, 38, 0.94);
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #d1fae5;
+    }
+
+    .toast-item.error {
+      background: rgba(68, 12, 26, 0.94);
+      border-color: rgba(244, 63, 94, 0.55);
+      color: #ffe4e6;
+    }
+
+    .recording-badge {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(225, 29, 72, 0.92);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    .recording-badge.show {
+      display: inline-flex;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <!-- 通知訊息容器 -->
+  <div id="toastBox"></div>
+
+  <!-- 頂部品牌導覽列 -->
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12c2-3 4-3 6 0s4 3 6 0 4-3 6 0" />
+            <path d="M2 17c2-3 4-3 6 0s4 3 6 0 4-3 6 0" />
+            <circle cx="12" cy="6" r="2.2" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">DeepGlow</div>
+          <div class="brand-sub">水下光學色彩還原工具 (Beer-Lambert 物理補償模型)</div>
+        </div>
+      </div>
+
+      <button type="button" id="loadDemoBtn" class="btn-demo-header">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="3" />
+          <circle cx="8.5" cy="8.5" r="1.5" />
+          <path d="M21 15l-5-5L5 21" />
+        </svg>
+        載入示範水下圖
+      </button>
+    </div>
+  </header>
+
+  <!-- 主工作區 -->
+  <main>
+    <!-- 左側控制面板 -->
+    <section class="glass-card control-panel" aria-label="色彩還原控制面板">
+      <!-- 1. 檔案上傳區 -->
+      <div>
+        <div class="section-title">📁 上傳水下照片或影片</div>
+        <div id="uploadZone" class="upload-zone" role="button" tabindex="0" aria-label="點擊或拖放上傳照片或影片">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <p>點擊選擇檔案，或直接拖曳到此處</p>
+          <span>支援 JPG / PNG / WebP 照片與 MP4 / WebM 影片（本地端處理不上傳）</span>
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" />
+        </div>
+      </div>
+
+      <!-- 2. 精準拍攝深度輸入區 (重點功能) -->
+      <div class="depth-box">
+        <div class="depth-header">
+          <label for="depthNumberInput" class="depth-label">📏 拍攝深度 (0–60m)</label>
+          <div class="depth-stepper">
+            <button type="button" id="depthDecBtn" class="step-btn" title="減少 1 公尺" aria-label="減少 1 公尺">−</button>
+            <div class="depth-input-wrap">
+              <input type="number" id="depthNumberInput" min="0" max="60" step="1" value="27" />
+              <span class="depth-unit">m</span>
+            </div>
+            <button type="button" id="depthIncBtn" class="step-btn" title="增加 1 公尺" aria-label="增加 1 公尺">+</button>
+          </div>
+        </div>
+
+        <input type="range" id="depthSlider" min="0" max="60" step="1" value="27" aria-label="拍攝深度滑桿" />
+        <div class="scale-marks">
+          <span>0m</span>
+          <span>15m</span>
+          <span>30m</span>
+          <span>45m</span>
+          <span>60m</span>
+        </div>
+
+        <!-- 常用深度快速預設按鈕 -->
+        <div class="preset-grid">
+          <button type="button" class="preset-btn" data-depth="5">5m<small>淺水</small></button>
+          <button type="button" class="preset-btn" data-depth="12">12m<small>休閒</small></button>
+          <button type="button" class="preset-btn" data-depth="18">18m<small>珊瑚礁</small></button>
+          <button type="button" class="preset-btn active" data-depth="27">27m<small>深潛</small></button>
+          <button type="button" class="preset-btn" data-depth="35">35m<small>極深</small></button>
+        </div>
+      </div>
+
+      <!-- 3. 水域類型選擇 -->
+      <div>
+        <div class="section-title">🌊 水域光學類型</div>
+        <div class="water-grid">
+          <button type="button" id="waterBlueBtn" class="water-btn active-blue" data-water="blue">
+            <strong><span class="dot" style="background:#38bdf8;"></span>熱帶藍海</strong>
+            <small>清澈海水・珊瑚礁</small>
+          </button>
+          <button type="button" id="waterGreenBtn" class="water-btn" data-water="green">
+            <strong><span class="dot" style="background:#10b981;"></span>溫帶綠水</strong>
+            <small>湖泊・藻類較多水域</small>
+          </button>
+        </div>
+      </div>
+
+      <!-- 4. 即時光學衰減診斷卡片 -->
+      <div class="diag-card" aria-live="polite">
+        <div class="diag-top">
+          <span>📊 即時光學失真診斷</span>
+          <span id="diagDepthBadge" class="diag-badge">27 公尺</span>
+        </div>
+
+        <div class="loss-row">
+          <div class="loss-labels">
+            <span>紅光 (Red ~650nm)</span>
+            <span id="lossRedVal" class="loss-val" style="color:#fda4af;">衰減 99%</span>
+          </div>
+          <div class="bar-track">
+            <div id="lossRedBar" class="bar-fill" style="width:99%; background:linear-gradient(90deg,#e11d48,#fb7185);"></div>
+          </div>
+        </div>
+
+        <div class="loss-row">
+          <div class="loss-labels">
+            <span>橙光 (Orange ~600nm)</span>
+            <span id="lossOrangeVal" class="loss-val" style="color:#fdba74;">衰減 97%</span>
+          </div>
+          <div class="bar-track">
+            <div id="lossOrangeBar" class="bar-fill" style="width:97%; background:linear-gradient(90deg,#ea580c,#fb923c);"></div>
+          </div>
+        </div>
+
+        <div class="loss-row">
+          <div class="loss-labels">
+            <span>黃光 (Yellow ~575nm)</span>
+            <span id="lossYellowVal" class="loss-val" style="color:#fde047;">衰減 84%</span>
+          </div>
+          <div class="bar-track">
+            <div id="lossYellowBar" class="bar-fill" style="width:84%; background:linear-gradient(90deg,#ca8a04,#facc15);"></div>
+          </div>
+        </div>
+
+        <div class="loss-row">
+          <div class="loss-labels">
+            <span>綠光 (Green ~525nm)</span>
+            <span id="lossGreenVal" class="loss-val" style="color:#6ee7b7;">衰減 49%</span>
+          </div>
+          <div class="bar-track">
+            <div id="lossGreenBar" class="bar-fill" style="width:49%; background:linear-gradient(90deg,#059669,#34d399);"></div>
+          </div>
+        </div>
+
+        <div id="diagNote" class="diag-note">
+          目前深度：27 公尺 — 紅光與橙光幾乎完全衰減，畫面偏藍綠，系統已套用深潛紅橙通道補償。
+        </div>
+      </div>
+
+      <!-- 5. 進階微調滑桿 -->
+      <div class="tune-group">
+        <div class="slider-row">
+          <div class="slider-header">
+            <label for="strengthSlider">還原強度</label>
+            <span id="strengthVal">100%</span>
+          </div>
+          <input type="range" id="strengthSlider" min="0" max="150" step="1" value="100" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-header">
+            <label for="contrastSlider">對比度</label>
+            <span id="contrastVal">108%</span>
+          </div>
+          <input type="range" id="contrastSlider" min="50" max="150" step="1" value="108" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-header">
+            <label for="saturationSlider">飽和度</label>
+            <span id="saturationVal">115%</span>
+          </div>
+          <input type="range" id="saturationSlider" min="50" max="150" step="1" value="115" />
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-header">
+            <label for="warmthSlider">暖色溫微調</label>
+            <span id="warmthVal">+5</span>
+          </div>
+          <input type="range" id="warmthSlider" min="-30" max="30" step="1" value="5" />
+        </div>
+      </div>
+
+      <!-- 6. 操作按鈕 -->
+      <div class="action-row">
+        <button type="button" id="resetBtn" class="btn-secondary">重設參數</button>
+        <button type="button" id="downloadBtn" class="btn-primary">下載還原後檔案</button>
+      </div>
+    </section>
+
+    <!-- 右側預覽與對比區 -->
+    <section class="glass-card preview-panel" aria-label="影像預覽與前後對比">
+      <div class="preview-toolbar">
+        <div class="file-info">
+          <span id="modePill" class="mode-pill">照片模式</span>
+          <span id="fileNameLabel">demo_coral_27m.png</span>
+        </div>
+
+        <div class="view-tabs" role="tablist" aria-label="檢視模式切換">
+          <button type="button" class="view-btn active" data-view="split">分割對比</button>
+          <button type="button" class="view-btn" data-view="restored">還原後</button>
+          <button type="button" class="view-btn" data-view="original">原始畫面</button>
+        </div>
+      </div>
+
+      <!-- 畫布與拖曳對比容器 -->
+      <div id="canvasStage" class="canvas-stage">
+        <canvas id="displayCanvas"></canvas>
+        <div id="labelOriginal" class="stage-label">原始畫面</div>
+        <div id="labelRestored" class="stage-label">色彩還原後</div>
+        <div id="splitLine" style="left: 50%;">
+          <div class="split-knob" aria-hidden="true">⇄</div>
+        </div>
+        <div id="recordingBadge" class="recording-badge">● 正在錄製匯出影片... <span id="recPct">0%</span></div>
+      </div>
+
+      <!-- 影片控制列 -->
+      <div id="videoBar" class="video-bar">
+        <button type="button" id="playPauseBtn" class="video-play-btn" aria-label="播放或暫停">▶</button>
+        <span id="curTime" class="video-time">0:00</span>
+        <input type="range" id="videoProgress" min="0" max="100" step="0.1" value="0" style="flex:1;" />
+        <span id="durTime" class="video-time">0:00</span>
+      </div>
+
+      <div class="footer-meta">
+        <span>💡 左右拖曳畫面上的「⇄」分割線，即可即時比較原始與還原後的色彩差異。</span>
+        <span>解析度：<strong id="resLabel" style="color:#bae6fd;">--</strong></span>
+      </div>
+    </section>
+  </main>
+
+  <!-- 隱藏的影片來源元素 -->
+  <video id="sourceVideo" class="hidden" playsinline crossorigin="anonymous"></video>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      try {
+        // ===================================================================
+        // 1. 取得 DOM 參考
+        // ===================================================================
+        const el = {
+          toastBox: document.getElementById('toastBox'),
+          loadDemoBtn: document.getElementById('loadDemoBtn'),
+          uploadZone: document.getElementById('uploadZone'),
+          fileInput: document.getElementById('fileInput'),
+          depthNumberInput: document.getElementById('depthNumberInput'),
+          depthDecBtn: document.getElementById('depthDecBtn'),
+          depthIncBtn: document.getElementById('depthIncBtn'),
+          depthSlider: document.getElementById('depthSlider'),
+          presetBtns: document.querySelectorAll('.preset-btn'),
+          waterBlueBtn: document.getElementById('waterBlueBtn'),
+          waterGreenBtn: document.getElementById('waterGreenBtn'),
+          diagDepthBadge: document.getElementById('diagDepthBadge'),
+          lossRedVal: document.getElementById('lossRedVal'),
+          lossRedBar: document.getElementById('lossRedBar'),
+          lossOrangeVal: document.getElementById('lossOrangeVal'),
+          lossOrangeBar: document.getElementById('lossOrangeBar'),
+          lossYellowVal: document.getElementById('lossYellowVal'),
+          lossYellowBar: document.getElementById('lossYellowBar'),
+          lossGreenVal: document.getElementById('lossGreenVal'),
+          lossGreenBar: document.getElementById('lossGreenBar'),
+          diagNote: document.getElementById('diagNote'),
+          strengthSlider: document.getElementById('strengthSlider'),
+          strengthVal: document.getElementById('strengthVal'),
+          contrastSlider: document.getElementById('contrastSlider'),
+          contrastVal: document.getElementById('contrastVal'),
+          saturationSlider: document.getElementById('saturationSlider'),
+          saturationVal: document.getElementById('saturationVal'),
+          warmthSlider: document.getElementById('warmthSlider'),
+          warmthVal: document.getElementById('warmthVal'),
+          resetBtn: document.getElementById('resetBtn'),
+          downloadBtn: document.getElementById('downloadBtn'),
+          modePill: document.getElementById('modePill'),
+          fileNameLabel: document.getElementById('fileNameLabel'),
+          viewBtns: document.querySelectorAll('.view-btn'),
+          canvasStage: document.getElementById('canvasStage'),
+          displayCanvas: document.getElementById('displayCanvas'),
+          labelOriginal: document.getElementById('labelOriginal'),
+          labelRestored: document.getElementById('labelRestored'),
+          splitLine: document.getElementById('splitLine'),
+          recordingBadge: document.getElementById('recordingBadge'),
+          recPct: document.getElementById('recPct'),
+          videoBar: document.getElementById('videoBar'),
+          playPauseBtn: document.getElementById('playPauseBtn'),
+          curTime: document.getElementById('curTime'),
+          durTime: document.getElementById('durTime'),
+          videoProgress: document.getElementById('videoProgress'),
+          resLabel: document.getElementById('resLabel'),
+          sourceVideo: document.getElementById('sourceVideo')
+        };
+
+        const displayCtx = el.displayCanvas.getContext('2d', { willReadFrequently: true });
+        const origCanvas = document.createElement('canvas');
+        const origCtx = origCanvas.getContext('2d', { willReadFrequently: true });
+        const procCanvas = document.createElement('canvas');
+        const procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+        // ===================================================================
+        // 2. 狀態管理
+        // ===================================================================
+        const state = {
+          mode: 'image', // 'image' | 'video'
+          fileName: 'demo_coral_27m',
+          viewMode: 'split', // 'split' | 'restored' | 'original'
+          splitRatio: 0.5,
+          isDragging: false,
+          waterType: 'blue', // 'blue' | 'green'
+          depth: 27,
+          strength: 100,
+          contrast: 108,
+          saturation: 115,
+          warmth: 5,
+          rafId: null,
+          isRecording: false
+        };
+
+        // ===================================================================
+        // 3. 提示訊息與工具函式
+        // ===================================================================
+        function showToast(msg, type) {
+          const item = document.createElement('div');
+          item.className = 'toast-item ' + (type || 'info');
+          item.textContent = msg;
+          el.toastBox.appendChild(item);
+          setTimeout(function () {
+            item.style.opacity = '0';
+            item.style.transform = 'translateX(12px)';
+            setTimeout(function () { item.remove(); }, 260);
+          }, 3000);
+        }
+
+        function formatTime(sec) {
+          if (!Number.isFinite(sec)) return '0:00';
+          const m = Math.floor(sec / 60);
+          const s = Math.floor(sec % 60);
+          return m + ':' + (s < 10 ? '0' : '') + s;
+        }
+
+        // ===================================================================
+        // 4. 光學失真診斷 (Beer-Lambert 指數衰減公式 I = I0 * e^(-k*d))
+        // ===================================================================
+        function updateDiagnostics() {
+          const d = state.depth;
+          const isBlue = state.waterType === 'blue';
+          const kRed = isBlue ? 0.22 : 0.28;
+          const kOrange = isBlue ? 0.13 : 0.18;
+          const kYellow = isBlue ? 0.068 : 0.10;
+          const kGreen = isBlue ? 0.025 : 0.042;
+
+          const loss = function (k) {
+            return Math.min(99, Math.max(0, Math.round((1 - Math.exp(-k * d)) * 100)));
+          };
+
+          const r = loss(kRed);
+          const o = loss(kOrange);
+          const y = loss(kYellow);
+          const g = loss(kGreen);
+
+          el.diagDepthBadge.textContent = d + ' 公尺';
+          el.lossRedVal.textContent = '衰減 ' + r + '%';
+          el.lossRedBar.style.width = r + '%';
+          el.lossOrangeVal.textContent = '衰減 ' + o + '%';
+          el.lossOrangeBar.style.width = o + '%';
+          el.lossYellowVal.textContent = '衰減 ' + y + '%';
+          el.lossYellowBar.style.width = y + '%';
+          el.lossGreenVal.textContent = '衰減 ' + g + '%';
+          el.lossGreenBar.style.width = g + '%';
+
+          if (d <= 5) {
+            el.diagNote.textContent = '目前深度：' + d + ' 公尺 — 淺水區光線充足，紅光僅微幅衰減，建議維持輕微色彩補償。';
+          } else if (d <= 12) {
+            el.diagNote.textContent = '目前深度：' + d + ' 公尺 — 紅光明顯減少，暖色調開始流失，已套用輕中度紅光還原。';
+          } else if (d <= 20) {
+            el.diagNote.textContent = '目前深度：' + d + ' 公尺 — 紅光與大部分橙光已消失，畫面偏藍綠，已自動增強暖色通道補償。';
+          } else if (d <= 35) {
+            el.diagNote.textContent = '目前深度：' + d + ' 公尺 — 紅光與橙光幾乎完全衰減，系統已套用深潛紅橙通道補償與對比去霧。';
+          } else {
+            el.diagNote.textContent = '目前深度：' + d + ' 公尺 — 極深海域自然光微弱，已最大化紅光補償；可適度調整「暖色溫」與「還原強度」。';
+          }
+        }
+
+        // 同步深度輸入框、加減按鈕、滑桿、預設按鈕
+        function setDepth(rawValue, shouldRender) {
+          let val = parseInt(rawValue, 10);
+          if (isNaN(val)) val = 0;
+          val = Math.max(0, Math.min(60, val));
+          state.depth = val;
+
+          el.depthNumberInput.value = val;
+          el.depthSlider.value = val;
+
+          el.presetBtns.forEach(function (btn) {
+            const pVal = parseInt(btn.getAttribute('data-depth'), 10);
+            btn.classList.toggle('active', pVal === val);
+          });
+
+          updateDiagnostics();
+          if (shouldRender !== false) {
+            processCurrentFrame();
+          }
+        }
+
+        // ===================================================================
+        // 5. 核心水下色彩還原演算法 (Beer-Lambert 逆運算 + 通道白平衡)
+        // ===================================================================
+        function applyRestoration() {
+          const w = origCanvas.width;
+          const h = origCanvas.height;
+          if (!w || !h) return;
+
+          const imgData = origCtx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          const len = d.length;
+
+          const mix = Math.min(1.5, Math.max(0, state.strength / 100));
+          if (mix <= 0) {
+            procCtx.putImageData(imgData, 0, 0);
+            return;
+          }
+
+          // 抽樣計算通道平均亮度
+          let sumR = 0, sumG = 0, sumB = 0, count = 0;
+          const step = 16 * 4;
+          for (let i = 0; i < len; i += step) {
+            sumR += d[i];
+            sumG += d[i + 1];
+            sumB += d[i + 2];
+            count++;
+          }
+          const avgR = Math.max(1, sumR / count);
+          const avgG = Math.max(1, sumG / count);
+          const avgB = Math.max(1, sumB / count);
+
+          const isBlue = state.waterType === 'blue';
+          const depthClamped = Math.min(state.depth, 45);
+          const dNorm = depthClamped / 45;
+
+          const targetAvg = avgG * (isBlue ? 0.72 : 0.65) + avgB * (isBlue ? 0.28 : 0.35);
+          const kR = isBlue ? 0.044 : 0.050;
+          const kG = isBlue ? 0.006 : -0.008;
+          const kB = isBlue ? -0.008 : 0.014;
+
+          let gainR = (targetAvg / avgR) * 0.48 + Math.exp(depthClamped * kR * 0.48) * 0.52;
+          let gainG = Math.exp(depthClamped * kG * 0.45);
+          let gainB = Math.exp(depthClamped * kB * 0.45);
+
+          gainR = Math.min(3.5, Math.max(0.75, gainR));
+          gainG = Math.min(1.3, Math.max(0.75, gainG));
+          gainB = Math.min(1.45, Math.max(0.65, gainB));
+
+          const redFromG = (isBlue ? 0.24 : 0.32) * dNorm;
+          const redFromB = (isBlue ? 0.14 : 0.06) * dNorm;
+
+          const contrastFactor = state.contrast / 100;
+          const satFactor = state.saturation / 100;
+          const warmShift = state.warmth * 1.15;
+
+          for (let i = 0; i < len; i += 4) {
+            const oR = d[i];
+            const oG = d[i + 1];
+            const oB = d[i + 2];
+
+            // 光學逆補償
+            let r = oR * gainR + (oG - avgG * 0.5) * redFromG + (oB - avgB * 0.5) * redFromB + warmShift;
+            let g = oG * gainG;
+            let b = oB * gainB - warmShift * 0.65;
+
+            if (!isBlue) {
+              g -= (oG - avgG * 0.85) * 0.12 * dNorm;
+            }
+
+            // 對比度
+            r = (r - 128) * contrastFactor + 128;
+            g = (g - 128) * contrastFactor + 128;
+            b = (b - 128) * contrastFactor + 128;
+
+            // 飽和度
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = lum + (r - lum) * satFactor;
+            g = lum + (g - lum) * satFactor;
+            b = lum + (b - lum) * satFactor;
+
+            // 強度混合 (Mix)
+            r = oR + (r - oR) * mix;
+            g = oG + (g - oG) * mix;
+            b = oB + (b - oB) * mix;
+
+            d[i] = r < 0 ? 0 : (r > 255 ? 255 : r);
+            d[i + 1] = g < 0 ? 0 : (g > 255 ? 255 : g);
+            d[i + 2] = b < 0 ? 0 : (b > 255 ? 255 : b);
+          }
+
+          procCtx.putImageData(imgData, 0, 0);
+        }
+
+        // ===================================================================
+        // 6. 畫面繪製與分割線定位
+        // ===================================================================
+        function renderDisplay() {
+          const w = origCanvas.width;
+          const h = origCanvas.height;
+          if (!w || !h) return;
+
+          if (el.displayCanvas.width !== w || el.displayCanvas.height !== h) {
+            el.displayCanvas.width = w;
+            el.displayCanvas.height = h;
+          }
+
+          displayCtx.clearRect(0, 0, w, h);
+
+          if (state.viewMode === 'original') {
+            displayCtx.drawImage(origCanvas, 0, 0);
+            el.splitLine.classList.add('hidden');
+            el.labelOriginal.classList.remove('hidden');
+            el.labelRestored.classList.add('hidden');
+          } else if (state.viewMode === 'restored') {
+            displayCtx.drawImage(procCanvas, 0, 0);
+            el.splitLine.classList.add('hidden');
+            el.labelOriginal.classList.add('hidden');
+            el.labelRestored.classList.remove('hidden');
+          } else {
+            const splitX = Math.round(w * state.splitRatio);
+            displayCtx.save();
+            displayCtx.beginPath();
+            displayCtx.rect(0, 0, splitX, h);
+            displayCtx.clip();
+            displayCtx.drawImage(origCanvas, 0, 0);
+            displayCtx.restore();
+
+            displayCtx.save();
+            displayCtx.beginPath();
+            displayCtx.rect(splitX, 0, w - splitX, h);
+            displayCtx.clip();
+            displayCtx.drawImage(procCanvas, 0, 0);
+            displayCtx.restore();
+
+            el.splitLine.classList.remove('hidden');
+            el.labelOriginal.classList.remove('hidden');
+            el.labelRestored.classList.remove('hidden');
+            updateSplitLinePosition();
+          }
+        }
+
+        function updateSplitLinePosition() {
+          const cRect = el.displayCanvas.getBoundingClientRect();
+          const sRect = el.canvasStage.getBoundingClientRect();
+          const leftOffset = cRect.left - sRect.left;
+          const x = leftOffset + cRect.width * state.splitRatio;
+          el.splitLine.style.left = x + 'px';
+        }
+
+        function processCurrentFrame() {
+          applyRestoration();
+          renderDisplay();
+        }
+
+        // ===================================================================
+        // 7. 內建程序化生成「27 米深海珊瑚礁示範圖」(保證秒開不破圖)
+        // ===================================================================
+        function loadDemoScene() {
+          stopVideoLoop();
+          const w = 1040;
+          const h = 680;
+          origCanvas.width = procCanvas.width = w;
+          origCanvas.height = procCanvas.height = h;
+
+          // 深海背景漸層
+          const bg = origCtx.createLinearGradient(0, 0, 0, h);
+          bg.addColorStop(0, '#166a8f');
+          bg.addColorStop(0.45, '#0b425e');
+          bg.addColorStop(1, '#062030');
+          origCtx.fillStyle = bg;
+          origCtx.fillRect(0, 0, w, h);
+
+          // 陽光光柱
+          for (let i = 0; i < 7; i++) {
+            const x = 90 + i * 145;
+            const ray = origCtx.createLinearGradient(x, 0, x + 70, h * 0.68);
+            ray.addColorStop(0, 'rgba(145, 228, 255, 0.22)');
+            ray.addColorStop(1, 'rgba(12, 85, 120, 0)');
+            origCtx.fillStyle = ray;
+            origCtx.beginPath();
+            origCtx.moveTo(x - 36, 0);
+            origCtx.lineTo(x + 58, 0);
+            origCtx.lineTo(x + 190, h * 0.72);
+            origCtx.lineTo(x - 20, h * 0.72);
+            origCtx.closePath();
+            origCtx.fill();
+          }
+
+          // 礁石剪影
+          origCtx.fillStyle = '#0c2f42';
+          origCtx.beginPath();
+          origCtx.moveTo(0, h * 0.72);
+          origCtx.quadraticCurveTo(w * 0.18, h * 0.48, w * 0.39, h * 0.66);
+          origCtx.quadraticCurveTo(w * 0.62, h * 0.38, w * 0.84, h * 0.62);
+          origCtx.lineTo(w, h * 0.54);
+          origCtx.lineTo(w, h);
+          origCtx.lineTo(0, h);
+          origCtx.closePath();
+          origCtx.fill();
+
+          // 珊瑚群 (固定種子隨機分布，避免每次跳動)
+          let seed = 2701;
+          const rand = function () {
+            seed = (seed * 16807) % 2147483647;
+            return (seed - 1) / 2147483646;
+          };
+
+          const clusters = [
+            { x: 165, y: 495, r: 95, c: '#3a5969' },
+            { x: 270, y: 525, r: 80, c: '#2f606e' },
+            { x: 430, y: 540, r: 105, c: '#425266' },
+            { x: 610, y: 475, r: 120, c: '#445869' },
+            { x: 745, y: 515, r: 90, c: '#316873' },
+            { x: 895, y: 500, r: 95, c: '#465766' }
+          ];
+
+          clusters.forEach(function (cl) {
+            for (let j = 0; j < 28; j++) {
+              const ang = (j / 28) * Math.PI * 2 + rand() * 0.3;
+              const dist = rand() * cl.r * 0.78;
+              const cx = cl.x + Math.cos(ang) * dist;
+              const cy = cl.y + Math.sin(ang) * dist * 0.62;
+              origCtx.fillStyle = cl.c;
+              origCtx.beginPath();
+              origCtx.arc(cx, cy, 11 + rand() * 19, 0, Math.PI * 2);
+              origCtx.fill();
+            }
+          });
+
+          // 熱帶魚群 (失真成偏青藍色)
+          const fishes = [
+            { x: 310, y: 270, s: 1.05, c: '#3b717a' },
+            { x: 405, y: 235, s: 0.78, c: '#366873' },
+            { x: 610, y: 295, s: 1.18, c: '#456a75' },
+            { x: 720, y: 215, s: 0.85, c: '#3e7378' },
+            { x: 510, y: 345, s: 0.72, c: '#356c78' }
+          ];
+          fishes.forEach(function (f) {
+            origCtx.save();
+            origCtx.translate(f.x, f.y);
+            origCtx.scale(f.s, f.s);
+            origCtx.fillStyle = f.c;
+            origCtx.beginPath();
+            origCtx.ellipse(0, 0, 28, 16, 0, 0, Math.PI * 2);
+            origCtx.fill();
+            origCtx.beginPath();
+            origCtx.moveTo(-22, 0);
+            origCtx.lineTo(-42, -14);
+            origCtx.lineTo(-42, 14);
+            origCtx.closePath();
+            origCtx.fill();
+            origCtx.fillStyle = '#082231';
+            origCtx.beginPath();
+            origCtx.arc(14, -4, 3, 0, Math.PI * 2);
+            origCtx.fill();
+            origCtx.restore();
+          });
+
+          // 氣泡點綴
+          for (let b = 0; b < 28; b++) {
+            origCtx.fillStyle = 'rgba(186, 230, 253, 0.25)';
+            origCtx.beginPath();
+            origCtx.arc(rand() * w, rand() * h * 0.75, 2 + rand() * 5, 0, Math.PI * 2);
+            origCtx.fill();
+          }
+
+          // 水下藍霧
+          origCtx.fillStyle = 'rgba(10, 72, 108, 0.24)';
+          origCtx.fillRect(0, 0, w, h);
+
+          state.mode = 'image';
+          state.fileName = 'demo_coral_27m';
+          el.modePill.textContent = '照片模式';
+          el.fileNameLabel.textContent = 'demo_coral_27m.png';
+          el.resLabel.textContent = w + ' × ' + h;
+          el.videoBar.classList.remove('show');
+
+          setDepth(27, false);
+          processCurrentFrame();
+        }
+
+        // ===================================================================
+        // 8. 檔案上傳處理 (支援圖片與影片)
+        // ===================================================================
+        function handleFile(file) {
+          if (!file) return;
+          stopVideoLoop();
+
+          if (file.type.indexOf('image/') === 0) {
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+              const img = new Image();
+              img.onload = function () {
+                const maxDim = 2000;
+                let w = img.naturalWidth;
+                let h = img.naturalHeight;
+                if (Math.max(w, h) > maxDim) {
+                  const s = maxDim / Math.max(w, h);
+                  w = Math.round(w * s);
+                  h = Math.round(h * s);
+                }
+                origCanvas.width = procCanvas.width = w;
+                origCanvas.height = procCanvas.height = h;
+                origCtx.drawImage(img, 0, 0, w, h);
+
+                state.mode = 'image';
+                state.fileName = file.name.replace(/\.[^/.]+$/, '');
+                el.modePill.textContent = '照片模式';
+                el.fileNameLabel.textContent = file.name;
+                el.resLabel.textContent = w + ' × ' + h;
+                el.videoBar.classList.remove('show');
+
+                processCurrentFrame();
+                showToast('照片載入完成！請輸入拍攝深度進行還原', 'success');
+              };
+              img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+          } else if (file.type.indexOf('video/') === 0) {
+            const url = URL.createObjectURL(file);
+            el.sourceVideo.src = url;
+            el.sourceVideo.load();
+            el.sourceVideo.onloadedmetadata = function () {
+              const maxW = 1280;
+              let w = el.sourceVideo.videoWidth;
+              let h = el.sourceVideo.videoHeight;
+              if (w > maxW) {
+                const s = maxW / w;
+                w = Math.round(w * s);
+                h = Math.round(h * s);
+              }
+              origCanvas.width = procCanvas.width = w;
+              origCanvas.height = procCanvas.height = h;
+
+              state.mode = 'video';
+              state.fileName = file.name.replace(/\.[^/.]+$/, '');
+              el.modePill.textContent = '影片模式';
+              el.fileNameLabel.textContent = file.name;
+              el.resLabel.textContent = w + ' × ' + h;
+              el.durTime.textContent = formatTime(el.sourceVideo.duration);
+              el.videoBar.classList.add('show');
+
+              el.sourceVideo.currentTime = 0.01;
+              el.sourceVideo.onseeked = function () {
+                origCtx.drawImage(el.sourceVideo, 0, 0, w, h);
+                processCurrentFrame();
+                el.sourceVideo.onseeked = null;
+              };
+              showToast('影片載入完成！按下播放即可即時預覽色彩還原', 'success');
+            };
+          } else {
+            showToast('不支援的檔案格式，請選擇 JPG / PNG / WebP 或 MP4 / WebM', 'error');
+          }
+        }
+
+        // ===================================================================
+        // 9. 影片迴圈與下載匯出
+        // ===================================================================
+        function startVideoLoop() {
+          if (state.rafId) cancelAnimationFrame(state.rafId);
+          const loop = function () {
+            if (el.sourceVideo.paused || el.sourceVideo.ended) {
+              el.playPauseBtn.textContent = '▶';
+              return;
+            }
+            origCtx.drawImage(el.sourceVideo, 0, 0, origCanvas.width, origCanvas.height);
+            processCurrentFrame();
+            const pct = (el.sourceVideo.currentTime / (el.sourceVideo.duration || 1)) * 100;
+            el.videoProgress.value = pct;
+            el.curTime.textContent = formatTime(el.sourceVideo.currentTime);
+            if (state.isRecording) {
+              el.recPct.textContent = Math.round(pct) + '%';
+            }
+            state.rafId = requestAnimationFrame(loop);
+          };
+          state.rafId = requestAnimationFrame(loop);
+        }
+
+        function stopVideoLoop() {
+          if (state.rafId) {
+            cancelAnimationFrame(state.rafId);
+            state.rafId = null;
+          }
+          el.sourceVideo.pause();
+          el.playPauseBtn.textContent = '▶';
+        }
+
+        function downloadResult() {
+          if (state.mode === 'image') {
+            procCanvas.toBlob(function (blob) {
+              if (!blob) {
+                showToast('匯出失敗，請再試一次', 'error');
+                return;
+              }
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = state.fileName + '_deepglow_' + state.depth + 'm.png';
+              a.click();
+              setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+              showToast('已開始下載還原後高畫質 PNG 檔案！', 'success');
+            }, 'image/png');
+          } else if (state.mode === 'video') {
+            if (state.isRecording) return;
+            if (typeof MediaRecorder === 'undefined') {
+              showToast('您的瀏覽器不支援影片錄製匯出，請使用 Chrome 或 Edge', 'error');
+              return;
+            }
+            const stream = procCanvas.captureStream(30);
+            const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+            const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5000000 });
+            const chunks = [];
+            recorder.ondataavailable = function (e) {
+              if (e.data && e.data.size > 0) chunks.push(e.data);
+            };
+            recorder.onstop = function () {
+              state.isRecording = false;
+              el.recordingBadge.classList.remove('show');
+              el.downloadBtn.disabled = false;
+              const blob = new Blob(chunks, { type: mime });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = state.fileName + '_deepglow_' + state.depth + 'm.webm';
+              a.click();
+              setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+              showToast('影片匯出完成！已自動下載 WebM 檔案', 'success');
+            };
+            state.isRecording = true;
+            el.recordingBadge.classList.add('show');
+            el.downloadBtn.disabled = true;
+            el.sourceVideo.currentTime = 0;
+            el.sourceVideo.onended = function () {
+              if (recorder.state !== 'inactive') recorder.stop();
+              el.sourceVideo.onended = null;
+            };
+            recorder.start();
+            el.sourceVideo.play().then(function () {
+              el.playPauseBtn.textContent = '⏸';
+              startVideoLoop();
+            });
+          }
+        }
+
+        // ===================================================================
+        // 10. 事件綁定
+        // ===================================================================
+        el.loadDemoBtn.addEventListener('click', function () {
+          loadDemoScene();
+          showToast('已載入 27 米深海珊瑚礁示範圖！', 'info');
+        });
+
+        el.uploadZone.addEventListener('click', function () { el.fileInput.click(); });
+        el.fileInput.addEventListener('change', function (e) { handleFile(e.target.files[0]); });
+        el.uploadZone.addEventListener('dragover', function (e) {
+          e.preventDefault();
+          el.uploadZone.classList.add('drag-over');
+        });
+        el.uploadZone.addEventListener('dragleave', function () {
+          el.uploadZone.classList.remove('drag-over');
+        });
+        el.uploadZone.addEventListener('drop', function (e) {
+          e.preventDefault();
+          el.uploadZone.classList.remove('drag-over');
+          if (e.dataTransfer && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+        });
+
+        // 深度輸入、微調按鈕、滑桿、預設按鈕雙向同步
+        el.depthSlider.addEventListener('input', function () { setDepth(el.depthSlider.value, true); });
+        el.depthNumberInput.addEventListener('input', function () {
+          if (el.depthNumberInput.value !== '') setDepth(el.depthNumberInput.value, true);
+        });
+        el.depthNumberInput.addEventListener('blur', function () { setDepth(el.depthNumberInput.value, true); });
+        el.depthDecBtn.addEventListener('click', function () { setDepth(state.depth - 1, true); });
+        el.depthIncBtn.addEventListener('click', function () { setDepth(state.depth + 1, true); });
+        el.presetBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () { setDepth(btn.getAttribute('data-depth'), true); });
+        });
+
+        // 水域類型切換
+        el.waterBlueBtn.addEventListener('click', function () {
+          state.waterType = 'blue';
+          el.waterBlueBtn.classList.add('active-blue');
+          el.waterGreenBtn.classList.remove('active-green');
+          updateDiagnostics();
+          processCurrentFrame();
+        });
+        el.waterGreenBtn.addEventListener('click', function () {
+          state.waterType = 'green';
+          el.waterGreenBtn.classList.add('active-green');
+          el.waterBlueBtn.classList.remove('active-blue');
+          updateDiagnostics();
+          processCurrentFrame();
+        });
+
+        // 進階滑桿
+        el.strengthSlider.addEventListener('input', function () {
+          state.strength = parseInt(this.value, 10);
+          el.strengthVal.textContent = state.strength + '%';
+          processCurrentFrame();
+        });
+        el.contrastSlider.addEventListener('input', function () {
+          state.contrast = parseInt(this.value, 10);
+          el.contrastVal.textContent = state.contrast + '%';
+          processCurrentFrame();
+        });
+        el.saturationSlider.addEventListener('input', function () {
+          state.saturation = parseInt(this.value, 10);
+          el.saturationVal.textContent = state.saturation + '%';
+          processCurrentFrame();
+        });
+        el.warmthSlider.addEventListener('input', function () {
+          state.warmth = parseInt(this.value, 10);
+          el.warmthVal.textContent = (state.warmth > 0 ? '+' : '') + state.warmth;
+          processCurrentFrame();
+        });
+
+        // 重設與下載
+        el.resetBtn.addEventListener('click', function () {
+          state.strength = 100;
+          state.contrast = 108;
+          state.saturation = 115;
+          state.warmth = 5;
+          el.strengthSlider.value = 100; el.strengthVal.textContent = '100%';
+          el.contrastSlider.value = 108; el.contrastVal.textContent = '108%';
+          el.saturationSlider.value = 115; el.saturationVal.textContent = '115%';
+          el.warmthSlider.value = 5; el.warmthVal.textContent = '+5';
+          setDepth(27, true);
+          showToast('已重設為預設 27m 深潛參數', 'info');
+        });
+        el.downloadBtn.addEventListener('click', downloadResult);
+
+        // 檢視模式切換
+        el.viewBtns.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            state.viewMode = btn.getAttribute('data-view');
+            el.viewBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+            renderDisplay();
+          });
+        });
+
+        // 影片播放控制
+        el.playPauseBtn.addEventListener('click', function () {
+          if (state.mode !== 'video') return;
+          if (el.sourceVideo.paused || el.sourceVideo.ended) {
+            el.sourceVideo.play().then(function () {
+              el.playPauseBtn.textContent = '⏸';
+              startVideoLoop();
+            });
+          } else {
+            el.sourceVideo.pause();
+            el.playPauseBtn.textContent = '▶';
+          }
+        });
+        el.videoProgress.addEventListener('input', function () {
+          if (state.mode !== 'video') return;
+          const t = (el.videoProgress.value / 100) * (el.sourceVideo.duration || 0);
+          el.sourceVideo.currentTime = t;
+          el.curTime.textContent = formatTime(t);
+          el.sourceVideo.onseeked = function () {
+            origCtx.drawImage(el.sourceVideo, 0, 0, origCanvas.width, origCanvas.height);
+            processCurrentFrame();
+          };
+        });
+
+        // 分割線拖曳互動
+        const updateSplitByClientX = function (clientX) {
+          const rect = el.displayCanvas.getBoundingClientRect();
+          if (!rect.width) return;
+          state.splitRatio = Math.max(0.02, Math.min(0.98, (clientX - rect.left) / rect.width));
+          renderDisplay();
+        };
+
+        el.canvasStage.addEventListener('pointerdown', function (e) {
+          if (state.viewMode !== 'split') return;
+          state.isDragging = true;
+          try { el.canvasStage.setPointerCapture(e.pointerId); } catch (_) {}
+          updateSplitByClientX(e.clientX);
+        });
+        el.canvasStage.addEventListener('pointermove', function (e) {
+          if (!state.isDragging) return;
+          updateSplitByClientX(e.clientX);
+        });
+        el.canvasStage.addEventListener('pointerup', function () {
+          state.isDragging = false;
+        });
+        window.addEventListener('resize', function () {
+          if (state.viewMode === 'split') updateSplitLinePosition();
+        });
+
+        // ===================================================================
+        // 11. 頁面載入立即渲染 27 米深海珊瑚礁示範圖
+        // ===================================================================
+        loadDemoScene();
+      } catch (err) {
+        console.error('DeepGlow 初始化錯誤：', err);
+      }
+    });
+  </script>
+</body>
+</html>
